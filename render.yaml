@@ -1,5 +1,7 @@
 # Render Blueprint (backend only). Frontend: deploy on Vercel with a rewrite proxy to this service
 # (see docs/DEPLOYMENT.md) OR build frontend/dist and serve same-origin.
+# Database schema: run `alembic upgrade head` once against DATABASE_URL after first deploy
+# (see docs/DEPLOYMENT.md). The app also creates tables on boot if absent (create_all) — migrations are the production path.
 services:
   - type: web
     name: stockpilot-api
@@ -20,11 +22,22 @@ services:
       - key: SECRET_KEY
         sync: false
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: stockpilot-db
+          property: connectionString
       - key: MARKET_PROVIDER
         value: demo
       - key: ALLOW_REGISTRATION
         value: "false"
+      # Optional — set only if you use them; safe to leave unset (app prompts at blueprint creation for sync:false vars you choose to add):
+      - key: CORS_ORIGINS
+        sync: false
+      - key: MARKET_PROVIDER_BASE_URL
+        sync: false
+      - key: MARKET_PROVIDER_API_KEY
+        sync: false
+      - key: AI_API_KEY
+        sync: false
 databases:
   - name: stockpilot-db
     plan: free

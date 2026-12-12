@@ -4,7 +4,7 @@ StockPilot never relies on unofficial scraping as its production foundation and 
 
 ## Included
 1. **DemoProvider (`MARKET_PROVIDER=demo`, default).** Deterministic seeded synthetic daily bars for the configured 72-symbol liquid NSE universe + Nifty 50/500 proxies. Every payload is labelled `DEMO_MODE / DEMO_SYNTHETIC` with the date. Purpose: local development, tests, and demonstrating the full workflow offline. It is **not** market data.
-2. **HttpProvider (`MARKET_PROVIDER=http`).** Adapter for a legitimate provider service you control/have rights to. Required endpoints:
+2. **HttpProvider (`MARKET_PROVIDER=http`).** Adapter for a legitimate provider service you control/have rights to. **Verified** against a local stub provider server (history parsing/sorting, quote + delay-note passthrough, bad-key → `ProviderUnavailable`, missing base URL → loud failure) — see `backend/tests/test_provider.py`. A *real* provider remains **WAITING FOR YOUR ACTION** (needs your contract/URL/key); use Market Data → “Test provider connection” in-app to probe your configured feed. Required endpoints:
    - `GET /history?symbol=RELIANCE&days=400` → `{"bars":[{"date":"2026-01-02","open":1,"high":1,"low":1,"close":1,"volume":123}]}`
    - `GET /quote?symbol=RELIANCE` → `{"price":1,"prev_close":1,"timestamp":"...","delay_note":"15-min delayed"}`
    - Header: `X-API-Key: $MARKET_PROVIDER_API_KEY`. Base URL: `MARKET_PROVIDER_BASE_URL`.

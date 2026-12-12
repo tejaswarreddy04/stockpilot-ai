@@ -16,7 +16,7 @@ A personal, paper-trading-first stock decision terminal for Indian (NSE/BSE) equ
 - **Backtesting:** no look-ahead (close-t signal → next-open entry), costs/slippage, benchmark comparison, walk-forward split, limitations stated. Runs only on demand.
 - **AI explanations:** structured-output → validated explanation; deterministic template fallback with no API key; AI cannot change signals or approve trades.
 - **17 pages:** Dashboard, Scanner, Explorer, Stock Analysis (TradingView Lightweight Charts), AI Assistant, Buy Opportunities, Wait for Entry, Portfolio, Sell Alerts, Notifications, Approvals, History, Backtesting, Risk (incl. kill switch + system health), Capital Settings, Market Data, Security. Dark/light, mobile-responsive.
-- **Security:** Argon2id, server-side hashed sessions, CSRF tokens, login rate-limit, secure headers/CORS allowlist, env-only secrets, audit log, global kill switch, registration disabled by default (owner bootstrap only). See [docs/SECURITY.md](docs/SECURITY.md) — including the honest MFA limitation.
+- **Security:** Argon2id, server-side hashed sessions, CSRF tokens, login rate-limit, secure headers/CORS allowlist, env-only secrets, audit log, global kill switch, registration disabled by default (owner bootstrap only), **TOTP MFA with encrypted-at-rest secrets + single-use backup codes**. See [docs/SECURITY.md](docs/SECURITY.md).
 - **Low-resource by design:** `RESOURCE_MODE=low` default → 1 worker, bounded sequential scans (≤50/run, paginated), indicator caching, scheduled monitoring only (no continuous full-universe scanning), lazy frontend chunks, no Redis/Celery/Kubernetes.
 
 ## Measured performance (this machine, demo provider, warm caches — not marketing numbers)
@@ -32,10 +32,10 @@ First run: create the owner account on the login screen (open only while no user
 Manual/dev: backend `python -m uvicorn app.main:app --port 8000`; frontend `npm.cmd run dev` (proxies `/api`).
 
 ## Tests (verified at build time)
-- Backend: **17 passed** (`python -m pytest tests -q` — indicators/scoring/sizing/exits/trailing determinism, auth+CSRF, scanner, WAIT-not-BUY, paper-trade approval + idempotent replay, AI fallback, backtest shape, kill switch verified live via API).
-- Frontend: **3 passed** (Vitest) + production build passes.
-- Live-verified in a browser: login → dashboard → scanner (50 symbols) → stock page with chart/score/strategies.
-- Dependency checks: `pip check` clean; `npm audit` shows 6 advisories **all in the dev/test toolchain** (vite/vitest/esbuild/tinypool — fixable via a breaking `npm audit fix --force`; production React/chart deps unaffected). SQLAlchemy pinned to 2.0.36 (newer Windows builds were blocked by Application Control on the dev machine).
+- Backend: **28 passed** (`python -m pytest tests -q` — indicators/scoring/sizing/exits, auth+CSRF, **TOTP MFA full flow incl. backup-code single-use**, scanner, WAIT-not-BUY, paper-trade approval + idempotent replay + sell/realized-P&L, kill switch, DATA_FAILURE critical alert on provider outage, AI fallback, backtest shape, **HttpProvider against a stub server**).
+- Frontend: **3 passed** (Vitest) + production build passes (vite 8).
+- Live-verified in a browser: login → dashboard → scanner (50 symbols) → stock page with chart/score/strategies; MFA enable/login/disable re-verified in browser.
+- Dependency checks: `pip check` clean; **`npm audit`: 0 vulnerabilities** (upgraded to vite 8.4.2 / vitest 5.1.2). SQLAlchemy pinned to 2.0.36 and psycopg's binary wheel cannot load on this dev machine (Windows Application Control blocks unsigned DLLs) — both work on Linux production; locally SQLite is unaffected.
 
 ## Data providers
 Demo is default and always labelled. For live/delayed data, configure a legitimate provider you have rights to use (`MARKET_PROVIDER=http`, base URL + API key) per [docs/PROVIDERS.md](docs/PROVIDERS.md). Provider failures show DATA UNAVAILABLE — demo data is never substituted silently. The bundled 72-symbol universe is a curated liquid list, not every NSE/BSE listing.
@@ -47,7 +47,7 @@ Local-ready now; cloud configs prepared (`render.yaml`, `vercel.json`, `backend/
 [Architecture](docs/ARCHITECTURE.md) · [Methodology](docs/METHODOLOGY.md) · [Security](docs/SECURITY.md) · [Providers](docs/PROVIDERS.md) · [Deployment](docs/DEPLOYMENT.md) · Screenshots in `docs/screenshots/`
 
 ## Known limitations
-Demo data by default (no live feed configured); fundamentals score neutral without a fundamentals provider; MFA not yet implemented; SQLite local (PostgreSQL via `DATABASE_URL` in prod, Alembic not bundled); backtests on demo data carry survivorship/demo biases stated in-tool; in-memory rate limiting assumes 1 worker (the low-resource default).
+Demo data by default (no live feed configured — real provider WAITING FOR YOUR ACTION); fundamentals score neutral without a fundamentals provider; SQLite local (PostgreSQL via `DATABASE_URL` + Alembic baseline in prod — Postgres execution unverified until first deploy; `SECRET_KEY` rotation would require MFA re-setup); backtests on demo data carry survivorship/demo biases stated in-tool; in-memory rate limiting assumes 1 worker (the low-resource default).
 
 ## Resume-ready summary (truthful — copy/paste safe)
 > **StockPilot AI** — personal AI-assisted paper-trading terminal for Indian equities (FastAPI + React/TypeScript). Built a deterministic quant engine (RSI/MACD/ATR/ADX/Bollinger/relative-strength scoring with transparent breakdowns), Breakout/Pullback strategies with ATR stops and 2R targets, Decimal position sizing with portfolio/sector caps, and a rule-based exit/alert engine (stop-loss, trailing, EMA breakdowns, time exits) with a notification centre. Implemented Argon2id auth, CSRF/session security, an approval workflow with price-drift invalidation and idempotency, no-lookahead backtesting with walk-forward splits, and a low-resource scheduled-scan architecture (1 worker, cached indicators, lazy-loaded UI). 17/17 backend tests and frontend build verified; runs in an honest DEMO data mode until a licensed provider is configured, with a clear path to Render/Vercel + PostgreSQL deployment.

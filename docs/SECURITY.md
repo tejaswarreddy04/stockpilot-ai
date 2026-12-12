@@ -18,9 +18,11 @@ Implemented and verified by tests/code inspection:
 
 Checked during build: `npm audit` (see README for current counts — dev-dependency advisories), Python dependency pin (SQLAlchemy==2.0.36; newer Windows builds were blocked by Application Control on the dev machine), production build succeeds.
 
+MFA (implemented and tested):
+- **TOTP MFA (RFC 6238)** via any standard authenticator app: setup stores a *pending* secret, enabling requires a valid 6-digit code. The TOTP secret is **encrypted at rest** (encrypt-then-MAC keyed from `SECRET_KEY`) in `users.totp_secret_enc`; login with MFA enabled returns a 5-minute HMAC-signed challenge instead of a session until `/api/auth/mfa/verify` succeeds. **Backup codes:** 8 single-use codes generated on enable, stored as SHA-256 hashes, consumed on use. Disable requires password + valid code. All events audit-logged. **Caveat:** if `SECRET_KEY` is rotated, stored TOTP secrets become undecryptable — users must disable/re-setup MFA (backup codes are hashes and remain usable only to disable... in practice: keep `SECRET_KEY` stable, or reset MFA via DB).
+
 Known limitations / next steps (not claimed as done):
-- **MFA not yet implemented** (TOTP) — recommended before any non-local deployment with real data.
 - In-memory rate limiting/login cache assume 1 worker (matches low-resource default); move to DB/Redis only if scaled.
-- SQLite is the local default; production should use managed PostgreSQL (`DATABASE_URL`) — schema is ORM-based, but migrations tooling (Alembic) is not bundled; `create_all` is used. Add Alembic before schema changes in production.
+- SQLite is the local default; production should use managed PostgreSQL (`DATABASE_URL`, psycopg driver). Alembic baseline migration is bundled (`cd backend && alembic upgrade head` — verified against SQLite; Postgres execution on Render is unverified until deploy). `create_all` remains as a local-dev convenience.
 - Backups: rely on managed-DB backups in production; for local SQLite copy the `.db` file (documented in README).
 - Argon2id parameters are fixed secure defaults; no per-deployment tuning UI.

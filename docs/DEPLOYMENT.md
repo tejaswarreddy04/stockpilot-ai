@@ -11,8 +11,9 @@ Manual: `cd backend && python -m venv .venv && .\.venv\Scripts\python.exe -m pip
 
 ## Backend — Render (config prepared in render.yaml)
 1. Create a Render account; New → Blueprint from this repo (uses `render.yaml`) or Web Service with `backend/Dockerfile`.
-2. Add a PostgreSQL database; set `DATABASE_URL` to its internal URL, `SECRET_KEY` (random ≥32 chars), `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `CORS_ORIGINS=<your frontend origin>`, `RESOURCE_MODE=low`.
-3. Health check `/api/health`. Free tier sleeps — acceptable for a demo; expect cold starts.
+2. The blueprint wires `DATABASE_URL` from the created PostgreSQL database automatically (`fromDatabase`). Set `SECRET_KEY` (random ≥32 chars — **keep it stable for the life of the deployment**, MFA secrets are encrypted with it), `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `CORS_ORIGINS=<your frontend origin>`, `RESOURCE_MODE=low`. Optional: `MARKET_PROVIDER_BASE_URL`/`MARKET_PROVIDER_API_KEY`/`AI_API_KEY` (sync:false prompts).
+3. Run database migrations once (Render Shell or a one-off job with backend code + env): `cd backend && alembic upgrade head`. Verify with `alembic current` → `0001 (head)`. (The app also `create_all`s on boot if tables are absent, but migrations are the production path.)
+4. Health check `/api/health`. Free tier sleeps — acceptable for a demo; expect cold starts. After login, use **Market Data → Test provider connection** to probe the configured feed, and **Security → MFA setup** to enable TOTP on the owner account before sharing the URL with anyone.
    Note: do **not** set `ALLOW_REGISTRATION=true` in production. Create the owner via CLI against the deployed DB or temporarily during first boot only, then turn it off. (`python -m app.manage create-owner` needs DB access — e.g. via a Render shell/job.)
 
 ## Frontend — Vercel (vercel.json prepared)
