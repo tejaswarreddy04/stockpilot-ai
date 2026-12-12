@@ -1,0 +1,10 @@
+.env
+*.db
+__pycache__/
+.pytest_cache/
+node_modules/
+frontend/dist/
+cookies.txt
+reg.json
+*.log
+.venv/
