@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { api, setCsrf, inr, num, pct, statusColor, catColor } from './api'
 import Chart from './components/Chart'
 import { Badge, Btn, Card, Err, H, Loading } from './components/ui'
@@ -25,6 +25,16 @@ const NAV: [Page, string, any][] = [
   ['approvals','Approval Centre',CheckCheck],['history','Trade History',History],['backtest','Backtesting',FlaskConical],
   ['risk','Risk Management',ShieldAlert],['capital','Capital Settings',IndianRupee],['market','Market Data',Database],['security','Security',Lock],
 ]
+
+class PageBoundary extends Component<any, { err: string | null }> {
+  state = { err: null as string | null }
+  static getDerivedStateFromError(e: any) { return { err: String(e?.message || e) } }
+  componentDidCatch(e: any) { console.error('Page error', e) }
+  render() {
+    if (this.state.err) return <div className="rounded-xl bg-red-100 dark:bg-red-950 text-red-800 dark:text-red-200 p-4"><div className="font-bold">Something went wrong on this page</div><div className="text-sm mt-1">{this.state.err}</div><button className="mt-3 px-3 py-2 rounded-lg bg-red-600 text-white text-sm" onClick={() => this.setState({ err: null })}>Try again</button></div>
+    return this.props.children
+  }
+}
 
 export default function App() {
   const [user, setUser] = useState<any>(null); const [csrfReady, setCsrfReady] = useState(false)
@@ -57,10 +67,10 @@ export default function App() {
       <div className="md:hidden flex items-center justify-between mb-3"><div className="font-black text-lg">StockPilot <span className="text-emerald-500">AI</span></div><div className="flex gap-2"><button onClick={() => setDark(!dark)} className="p-2 rounded-lg bg-slate-200 dark:bg-slate-800">{dark ? <Sun size={17} /> : <Moon size={17} />}</button><button onClick={logout} className="p-2 rounded-lg bg-slate-200 dark:bg-slate-800"><LogOut size={17} /></button></div></div>
       <select aria-label="Navigate" value={page} onChange={e => go(e.target.value)} className="md:hidden w-full mb-4 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2">{NAV.map(([p, l]) => <option key={p} value={p}>{l}</option>)}{page === 'stock' && <option value="stock">Stock: {symbol}</option>}</select>
       {toastMsg && <div className={`mb-3 rounded-lg px-3 py-2 text-sm ${toastMsg.err ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200' : 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'}`}>{toastMsg.t}</div>}
-      <Suspense fallback={<Loading t="Loading page…" />}>
+      <PageBoundary key={page + symbol}><Suspense fallback={<Loading t="Loading page…" />}>
         {page === 'dashboard' && <Dashboard go={go} />}
         {page === 'scanner' && <Scanner go={go} toast={toast} />}
-        {page === 'stock' && <StockDetail symbol={symbol} go={go} toast={toast} />}
+        {page === 'stock' && <StockDetail symbol={symbol} go={go} toast={toast} dark={dark} />}
         {page === 'buy' && <Opportunities kind="buy" go={go} />}
         {page === 'wait' && <Opportunities kind="wait" go={go} />}
         {page === 'portfolio' && <PortfolioView go={go} toast={toast} />}
@@ -75,26 +85,40 @@ export default function App() {
         {page === 'security' && <SecurityView user={user} toast={toast} />}
         {page === 'ai' && <AiView toast={toast} />}
         {page === 'explorer' && <ExplorerView go={go} />}
-      </Suspense>
+      </Suspense></PageBoundary>
     </main>
   </div>
 }
 
 function Login({ onDone, status, dark, toggleDark, toast }: any) {
   const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [challenge, setChallenge] = useState(''); const [mfaCode, setMfaCode] = useState('')
   useEffect(() => { if (status && !status.users_exist) setMode('register') }, [status])
   const submit = async (e: any) => { e.preventDefault(); setBusy(true); setErr(''); try {
     if (mode === 'register') { await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, password: pw }) }); toast('Owner created — now log in'); setMode('login') }
-    else { const d = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password: pw }) }); setCsrf(d.csrf_token); onDone(d.user, d.csrf_token) }
+    else { const d = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password: pw }) });
+      if (d.mfa_required) { setChallenge(d.mfa_challenge); toast(d.message || 'Enter your MFA code') }
+      else { setCsrf(d.csrf_token); onDone(d.user, d.csrf_token) } }
+  } catch (x: any) { setErr(x.message) } finally { setBusy(false) } }
+  const submitMfa = async (e: any) => { e.preventDefault(); setBusy(true); setErr(''); try {
+    const d = await api('/api/auth/mfa/verify', { method: 'POST', body: JSON.stringify({ challenge, code: mfaCode }) })
+    setCsrf(d.csrf_token); onDone(d.user, d.csrf_token)
   } catch (x: any) { setErr(x.message) } finally { setBusy(false) } }
   return <div className={`${dark ? 'dark' : ''} min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white grid place-items-center p-4`}>
     <button onClick={toggleDark} className="absolute top-4 right-4 p-2 rounded-lg bg-slate-200 dark:bg-slate-800">{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
     <form onSubmit={submit} className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 shadow-xl">
       <div className="text-2xl font-black">StockPilot <span className="text-emerald-500">AI</span></div><p className="text-sm text-slate-500 mb-4">Personal paper-trading decision terminal for Indian markets. Real-money capital at launch: ₹0 · Default: PAPER.</p>
       <Err e={err} />
+      {challenge ? <>
+        <p className="text-sm mb-3">Password accepted. Enter the 6-digit code from your authenticator app — or a backup code (XXXX-XXXX).</p>
+        <label className="text-sm block mb-4">MFA code<input required autoFocus value={mfaCode} onChange={e => setMfaCode(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
+        <Btn onClick={submitMfa} disabled={busy}>{busy ? 'Verifying…' : 'Verify & log in'}</Btn>
+        <button type="button" onClick={() => { setChallenge(''); setMfaCode('') }} className="ml-3 text-sm underline">Back</button>
+      </> : <>
       <label className="text-sm block mb-3">Email<input required type="email" value={email} onChange={e => setEmail(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
       <label className="text-sm block mb-4">Password (min 10 chars)<input required type="password" value={pw} onChange={e => setPw(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
       <Btn disabled={busy}>{busy ? 'Working…' : mode === 'register' ? 'Create owner account' : 'Log in'}</Btn>
+      </>}
       {status && !status.users_exist && <button type="button" onClick={() => setMode(mode === 'login' ? 'register' : 'login')} className="ml-3 text-sm underline">{mode === 'login' ? 'First run: create owner' : 'Back to login'}</button>}
       <p className="text-xs text-slate-500 mt-4">Public registration is disabled after the owner exists. Alternatively: <code>cd backend &amp;&amp; python -m app.manage create-owner you@email.com</code></p>
     </form></div>
@@ -151,8 +175,8 @@ function Opportunities({ kind, go }: any) {
   </div>
 }
 
-function StockDetail({ symbol, go, toast }: any) {
-  const [d, setD] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [dark] = useState(document.documentElement.classList.contains('dark'))
+function StockDetail({ symbol, go, toast, dark }: any) {
+  const [d, setD] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
   const load = useCallback(() => { setErr(''); api(`/api/stocks/${symbol}`).then(setD).catch(e => setErr(e.message)) }, [symbol])
   useEffect(load, [load])
   if (!d) return err ? <div><Err e={err} /><Btn tone="ghost" onClick={() => go('explorer')}>Back to Explorer</Btn></div> : <Loading t={`Analysing ${symbol} from latest verified bars…`} />
