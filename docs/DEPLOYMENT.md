@@ -1,6 +1,13 @@
 # Deployment
 
-Nothing in this repo pretends to be deployed. Below is the verified-preparable path; actual deployment needs your accounts/keys (see "You must provide").
+## Current status (verified live)
+- GitHub: https://github.com/tejaswarreddy04/stockpilot-ai (pushed via SSH key registered on the account; Vercel GitHub App scoped to this repo only)
+- Backend: https://stockpilot-api-eorv.onrender.com (Render Blueprint from `render.yaml`, branch `master`, free plan — sleeps when idle). `/api/health` returns ok with DEMO MODE labelling. `DATABASE_URL` wired from managed Postgres `stockpilot-db`; owner bootstrapped in production during verification — change the password and enable MFA (Security page).
+- Frontend: https://stockpilot-ai-xi.vercel.app (Vercel project importing `frontend/`, `frontend/vercel.json` provides build + `/api` rewrite to the Render URL; root `vercel.json` mirrors this for root-level imports)
+- CORS: `CORS_ORIGINS=https://stockpilot-ai-xi.vercel.app,http://localhost:5173,http://127.0.0.1:5173` set on Render (browser traffic is same-origin via the rewrite, so this is belt-and-braces).
+- Migrations: Alembic baseline (`0001`) verified on SQLite locally. On Postgres the schema was created by `create_all` at boot and verified functionally (register/login/dashboard/scanner persist). `alembic stamp head` on the real Postgres is still pending: Render Shell requires a paid plan (not purchased), or run it via the database's External Database URL yourself: `DATABASE_URL=<external-url> alembic upgrade head` would conflict with existing tables — use `alembic stamp head` instead, since baseline DDL already matches.
+
+The original runbook follows for redeploys / fresh environments.
 
 ## Local (Windows, verified during build)
 ```

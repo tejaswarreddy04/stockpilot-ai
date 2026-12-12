@@ -41,7 +41,13 @@ Manual/dev: backend `python -m uvicorn app.main:app --port 8000`; frontend `npm.
 Demo is default and always labelled. For live/delayed data, configure a legitimate provider you have rights to use (`MARKET_PROVIDER=http`, base URL + API key) per [docs/PROVIDERS.md](docs/PROVIDERS.md). Provider failures show DATA UNAVAILABLE — demo data is never substituted silently. The bundled 72-symbol universe is a curated liquid list, not every NSE/BSE listing.
 
 ## Deployment
-Local-ready now; cloud configs prepared (`render.yaml`, `vercel.json`, `backend/Dockerfile`). **Not yet deployed** — deployment needs your Render/Vercel accounts, a managed PostgreSQL, a `SECRET_KEY`, and (for live data) a provider contract. Exact steps + verification checklist: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+**Deployed and verified live:**
+- Frontend (Vercel): https://stockpilot-ai-xi.vercel.app — GitHub-connected project (`frontend/` root dir, `/api` rewrite → Render)
+- Backend (Render Blueprint, free): https://stockpilot-api-eorv.onrender.com (`/api/health` → ok, DEMO MODE)
+- Repository: https://github.com/tejaswarreddy04/stockpilot-ai (Vercel GitHub App scoped to this repo only)
+- Database: managed PostgreSQL (`stockpilot-db`) wired via `DATABASE_URL`; schema created on boot and verified via live register/login/dashboard/scanner persistence. Alembic baseline verified locally on SQLite; stamping `alembic upgrade head` against Postgres is pending paid Shell access or owner-run external connection (no paid upgrade was purchased).
+- `CORS_ORIGINS` set to the Vercel domain on Render. Owner account was bootstrapped during verification — **change its password (Security page) and enable MFA** before sharing the links.
+- Free tiers sleep when idle (first request after idle can take ~50s). Exact steps + checklist: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Docs
 [Architecture](docs/ARCHITECTURE.md) · [Methodology](docs/METHODOLOGY.md) · [Security](docs/SECURITY.md) · [Providers](docs/PROVIDERS.md) · [Deployment](docs/DEPLOYMENT.md) · Screenshots in `docs/screenshots/`
