@@ -433,6 +433,21 @@ def update_capital(body: CapitalIn, user=Depends(auth_csrf), db: Session=Depends
     row.updated_at=now(); audit(db,user.id,"CAPITAL_UPDATE",json.dumps(data)); db.commit()
     return {"capital":cap,"strategy_config":risk}
 
+@app.post("/api/settings/market-data/test")
+def market_data_test(symbol: str = "RELIANCE", user=Depends(auth_csrf)):
+    """Probe the configured provider once. Returns the real quote (or its delay note) or 503 — never demo-substituted."""
+    from .providers import get_provider as _gp, ProviderUnavailable as _PU
+    try:
+        q=_gp().quote(symbol.upper())
+        STATS["last_provider_update"]=datetime.now(timezone.utc).isoformat()
+        return {"ok":True,"symbol":q.symbol,"price":q.price,"prev_close":q.prev_close,"timestamp":q.timestamp,"source":q.source,"delay_note":q.delay_note,"provider":provider_info()}
+    except _PU as e:
+        STATS["provider_errors"]+=1
+        raise HTTPException(503,f"Provider test FAILED (no fallback data served): {e}. Check MARKET_PROVIDER / MARKET_PROVIDER_BASE_URL / MARKET_PROVIDER_API_KEY and provider status.")
+    except Exception as e:
+        STATS["provider_errors"]+=1
+        raise HTTPException(503,f"Provider test FAILED: {e}")
+
 @app.get("/api/settings/market-data")
 def market_settings(user=Depends(get_current)):
     pi=provider_info()

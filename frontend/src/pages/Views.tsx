@@ -155,8 +155,9 @@ export function RiskView({ toast }: any) {
 }
 
 export function MarketView() {
-  const [d, setD] = useState<any>(null); const [err, setErr] = useState('')
+  const [d, setD] = useState<any>(null); const [err, setErr] = useState(''); const [testRes, setTestRes] = useState<any>(null); const [testing, setTesting] = useState(false)
   useEffect(() => { api('/api/settings/market-data').then(setD).catch(e => setErr(e.message)) }, [])
+  const testConn = async () => { setTesting(true); setTestRes(null); setErr(''); try { setTestRes(await api('/api/settings/market-data/test?symbol=RELIANCE', { method: 'POST' })) } catch (e: any) { setErr(e.message) } finally { setTesting(false) } }
   if (!d) return <Loading />
   return <div className="space-y-4"><H>Market Data Settings</H><Err e={err} />
     <Card><div className="grid md:grid-cols-2 gap-3 text-sm">
@@ -166,6 +167,8 @@ export function MarketView() {
     </div>
       <p className="text-sm mt-3">{d.note}</p>
       <p className="text-sm mt-2">To go live: choose a legitimate provider you have rights to use (e.g. EODHD, Twelve Data, Alpha Vantage, or an exchange-authorised vendor — check pricing, redistribution terms, rate limits and delayed vs real-time entitlement), implement/expose its <code>/history</code> and <code>/quote</code> endpoints per <code>docs/PROVIDERS.md</code>, then set <code>MARKET_PROVIDER=http</code>, <code>MARKET_PROVIDER_BASE_URL</code>, <code>MARKET_PROVIDER_API_KEY</code>. Unofficial scraping is intentionally not used as the production foundation. If the provider fails, the app shows <b>DATA UNAVAILABLE</b> — demo data is never silently substituted for live.</p>
+      <div className="mt-3 flex flex-wrap gap-3 items-center"><Btn onClick={testConn} disabled={testing}>{testing ? 'Testing provider…' : 'Test provider connection (RELIANCE)'}</Btn>
+      {testRes && <span className="text-sm">OK: {testRes.symbol} ₹{testRes.price} · prev ₹{testRes.prev_close} · source {testRes.source} · {testRes.delay_note} · ts {testRes.timestamp}</span>}</div>
     </Card></div>
 }
 
