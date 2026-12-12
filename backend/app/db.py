@@ -14,7 +14,9 @@ class User(Base):
     __tablename__="users"
     id=Column(Integer,primary_key=True); email=Column(String(320),unique=True,nullable=False,index=True)
     password_hash=Column(String(500),nullable=False); created_at=Column(DateTime(timezone=True),default=now)
-    def to_dict(self): return {"id":self.id,"email":self.email}
+    mfa_enabled=Column(Boolean,default=False); totp_secret_enc=Column(Text,nullable=True)
+    totp_pending_enc=Column(Text,nullable=True); mfa_backup_hashes=Column(JSON,default=list)
+    def to_dict(self): return {"id":self.id,"email":self.email,"mfa_enabled":bool(self.mfa_enabled)}
 
 class SessionRow(Base):
     __tablename__="sessions"
@@ -99,3 +101,19 @@ def get_db():
 
 def init_db():
     Base.metadata.create_all(bind=engine)
+    _ensure_user_columns()
+
+def _ensure_user_columns():
+    """Additive shim for pre-Alembic local DBs: adds MFA columns if missing. No-op on fresh DBs."""
+    from sqlalchemy import inspect, text
+    try:
+        insp = inspect(engine)
+        if "users" not in insp.get_table_names(): return
+        cols = {c["name"] for c in insp.get_columns("users")}
+        wanted = {"mfa_enabled":"BOOLEAN DEFAULT 0","totp_secret_enc":"TEXT","totp_pending_enc":"TEXT","mfa_backup_hashes":"JSON"}
+        with engine.begin() as conn:
+            for name, ddl in wanted.items():
+                if name not in cols:
+                    conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {ddl}"))
+    except Exception:
+        pass  # explicit migrations (alembic upgrade head) are the production path

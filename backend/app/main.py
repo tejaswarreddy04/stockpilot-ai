@@ -16,6 +16,7 @@ from sqlalchemy import func, desc
 from .config import settings
 from .db import SessionLocal, User, SessionRow, UserSettings, GlobalSetting, Position, Transaction, Proposal, Notification, AuditLog, Watchlist, get_db, init_db, now
 from .security import hash_password, verify_password, needs_rehash, token_hash, new_token, new_csrf, secure_compare
+from .security import encrypt_secret, decrypt_secret, generate_totp_secret, verify_totp, otpauth_url, backup_code_hash, generate_backup_codes, verify_backup_code, make_mfa_challenge, parse_mfa_challenge
 from .providers import get_provider, UNIVERSE_MAP, provider_info, ProviderUnavailable
 from .engine import analyze, evaluate_strategies, compute_sizing, validate_capital, DEFAULT_CAPITAL, DEFAULT_STRATEGY_CONFIG, evaluate_exits, updated_trailing
 from .backtest import run_backtest
@@ -314,13 +315,81 @@ def login(body: LoginIn, request: Request, response: JSONResponse, db: Session=D
         LOGIN_ATTEMPTS[ip].append(nowt); raise HTTPException(401,"Invalid credentials")
     if needs_rehash(user.password_hash):
         user.password_hash=hash_password(body.password)
+    db.commit()
+    if getattr(user,"mfa_enabled",False):
+        audit(db,user.id,"LOGIN_MFA_CHALLENGE",ip); db.commit()
+        return {"mfa_required":True,"mfa_challenge":make_mfa_challenge(user.id),"message":"Password accepted. Enter your authenticator (TOTP) or a backup code to finish logging in."}
+    return _session_response(db,user,ip,"LOGIN")
+
+def _session_response(db,user,ip,action="LOGIN"):
     tok=new_token(); csrf=new_csrf(); sid=token_hash(tok)
     sess=SessionRow(id=sid,user_id=user.id,token_hash=token_hash(tok),csrf_token=csrf,expires_at=now()+timedelta(days=7))
-    db.add(sess); audit(db,user.id,"LOGIN",ip); db.commit()
+    db.add(sess); audit(db,user.id,action,ip); db.commit()
     resp=JSONResponse({"user":user.to_dict(),"csrf_token":csrf})
     resp.set_cookie("sp_session",tok,httponly=True,samesite="lax",secure=settings.cookie_secure,path="/",max_age=7*24*3600)
     resp.set_cookie("sp_csrf",csrf,httponly=False,samesite="lax",secure=settings.cookie_secure,path="/",max_age=7*24*3600)
     return resp
+
+class MfaVerifyIn(BaseModel):
+    challenge: str; code: str
+
+class MfaCodeIn(BaseModel):
+    code: str
+
+class MfaDisableIn(BaseModel):
+    password: str; code: str
+
+def _check_mfa_code(user, code):
+    """Returns True if TOTP or unused backup code matches; consumes backup code on use."""
+    if user.totp_secret_enc and verify_totp(decrypt_secret(user.totp_secret_enc), code): return True
+    hashes=list(user.mfa_backup_hashes or [])
+    if verify_backup_code(code, hashes):
+        user.mfa_backup_hashes=[h for h in hashes if h!=backup_code_hash(code)]
+        return True
+    return False
+
+@app.post("/api/auth/mfa/verify")
+def mfa_verify(body: MfaVerifyIn, request: Request, db: Session=Depends(get_db)):
+    ip=request.client.host if request.client else "unknown"
+    nowt=time.time(); attempts=[t for t in LOGIN_ATTEMPTS[ip] if nowt-t<60]; LOGIN_ATTEMPTS[ip]=attempts
+    if len(attempts)>=5: raise HTTPException(429,"Too many attempts. Try again in a minute.")
+    uid=parse_mfa_challenge(body.challenge)
+    if uid is None: raise HTTPException(401,"MFA challenge invalid or expired — log in again.")
+    user=db.query(User).filter(User.id==uid).first()
+    if not user or not user.mfa_enabled or not _check_mfa_code(user, body.code):
+        LOGIN_ATTEMPTS[ip].append(nowt); raise HTTPException(401,"Invalid authenticator or backup code")
+    return _session_response(db,user,ip,"LOGIN_MFA")
+
+@app.get("/api/auth/mfa/status")
+def mfa_status(user=Depends(get_current)):
+    return {"mfa_enabled":bool(user.mfa_enabled),"backup_codes_remaining":len(user.mfa_backup_hashes or [])}
+
+@app.post("/api/auth/mfa/setup")
+def mfa_setup(user=Depends(auth_csrf), db: Session=Depends(get_db)):
+    if user.mfa_enabled: raise HTTPException(409,"MFA already enabled. Disable it first to reset.")
+    secret=generate_totp_secret()
+    user.totp_pending_enc=encrypt_secret(secret); audit(db,user.id,"MFA_SETUP_START",""); db.commit()
+    return {"secret":secret,"otpauth_url":otpauth_url(secret,user.email),
+            "instructions":"Add this secret (or scan the otpauth URL in your authenticator app: Google Authenticator / Authy / 1Password / KeePass). Then confirm with a 6-digit code to enable MFA. Store backup codes offline when shown."}
+
+@app.post("/api/auth/mfa/enable")
+def mfa_enable(body: MfaCodeIn, user=Depends(auth_csrf), db: Session=Depends(get_db)):
+    if not user.totp_pending_enc: raise HTTPException(409,"No pending MFA setup — restart setup first.")
+    secret=decrypt_secret(user.totp_pending_enc)
+    if not verify_totp(secret, body.code): raise HTTPException(401,"That code doesn't match. Check the authenticator time/clock sync.")
+    user.totp_secret_enc=user.totp_pending_enc; user.totp_pending_enc=None; user.mfa_enabled=True
+    codes=generate_backup_codes(); user.mfa_backup_hashes=[backup_code_hash(c) for c in codes]
+    audit(db,user.id,"MFA_ENABLED",""); db.commit()
+    return {"mfa_enabled":True,"backup_codes":codes,"warning":"Show these backup codes ONCE. Store them offline (password manager / printed). Each works once if you lose your authenticator."}
+
+@app.post("/api/auth/mfa/disable")
+def mfa_disable(body: MfaDisableIn, user=Depends(auth_csrf), db: Session=Depends(get_db)):
+    if not user.mfa_enabled: raise HTTPException(409,"MFA is not enabled.")
+    if not verify_password(body.password,user.password_hash): raise HTTPException(401,"Password incorrect")
+    if not _check_mfa_code(user, body.code): raise HTTPException(401,"Invalid authenticator or backup code")
+    user.mfa_enabled=False; user.totp_secret_enc=None; user.totp_pending_enc=None; user.mfa_backup_hashes=[]
+    audit(db,user.id,"MFA_DISABLED",""); db.commit()
+    return {"mfa_enabled":False}
 
 @app.post("/api/auth/logout")
 def logout(request: Request, user=Depends(get_current), db: Session=Depends(get_db)):
@@ -649,8 +718,13 @@ def evaluate_alerts_for_user(db,user_id,commit_each=False):
     for pos in positions:
         try: alerts,bars,trailing=position_exit_alerts(pos,risk)
         except HTTPException:
-            n,_new=create_notification(db,user_id,"CRITICAL","DATA_FAILURE",pos.symbol,"Market data failure for open position",f"Could not fetch verified prices for {pos.symbol}. Treat position risk as unknown.","Check provider / DEMO status. Do not rely on stale prices.",None,None,None,"Open stock detail",f"/stocks/{pos.symbol}",dedup_hours=1)
-            created.append(n); continue
+            alerts,bars,trailing=[],None,None
+        if not bars:
+            # provider_bars failure is swallowed by position_exit_alerts as ([],None,None):
+            # treat missing bars for an OPEN position as a CRITICAL data-failure alert (deduped 1h).
+            n,is_new=create_notification(db,user_id,"CRITICAL","DATA_FAILURE",pos.symbol,"Market data failure for open position",f"Could not fetch verified prices for {pos.symbol}. Treat position risk as unknown.",price=None,trigger=None,pnl=None,action="Check provider / DEMO status. Do not rely on stale prices.",link=f"/stocks/{pos.symbol}",dedup_hours=1)
+            if is_new: created.append(n)
+            continue
         if trailing and (not pos.trailing_stop or trailing>pos.trailing_stop):
             pos.trailing_stop=trailing
         # sessions_held update (approx)
