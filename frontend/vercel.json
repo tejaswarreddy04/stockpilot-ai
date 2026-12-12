@@ -1,0 +1,7 @@
+{
+  "buildCommand": "npm ci && npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://stockpilot-api-eorv.onrender.com/api/:path*" }
+  ]
+}
