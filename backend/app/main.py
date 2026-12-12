@@ -398,6 +398,26 @@ def logout(request: Request, user=Depends(get_current), db: Session=Depends(get_
     resp=JSONResponse({"ok":True}); resp.delete_cookie("sp_session",path="/"); resp.delete_cookie("sp_csrf",path="/")
     return resp
 
+class ChangePwIn(BaseModel):
+    current_password: str; new_password: str
+    @field_validator("new_password")
+    @classmethod
+    def v_pw(cls,v):
+        if len(v)<10: raise ValueError("new password must be at least 10 characters")
+        return v
+
+@app.post("/api/auth/change-password")
+def change_password(body: ChangePwIn, request: Request, user=Depends(auth_csrf), db: Session=Depends(get_db)):
+    if not verify_password(body.current_password,user.password_hash): raise HTTPException(401,"Current password incorrect")
+    if body.new_password==body.current_password: raise HTTPException(422,"New password must differ from current password")
+    user.password_hash=hash_password(body.new_password)
+    # invalidate all OTHER sessions (keep the current one)
+    cur=getattr(request.state,"session",None)
+    if cur:
+        db.query(SessionRow).filter(SessionRow.user_id==user.id, SessionRow.token_hash!=cur.token_hash).delete()
+    audit(db,user.id,"PASSWORD_CHANGED","other sessions invalidated"); db.commit()
+    return {"ok":True,"message":"Password changed. Other sessions were signed out."}
+
 @app.get("/api/auth/me")
 def me(user=Depends(get_current), request: Request=None):
     sess=getattr(request.state,"session",None) if request else None

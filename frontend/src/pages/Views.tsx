@@ -172,6 +172,16 @@ export function MarketView() {
     </Card></div>
 }
 
+export function PasswordForm({ toast }: any) {
+  const [cur, setCur] = useState(''); const [nw, setNw] = useState(''); const [cf, setCf] = useState(''); const [err, setErr] = useState('')
+  const save = async () => { setErr(''); if (nw !== cf) { setErr('New passwords do not match'); return } try { await api('/api/auth/change-password', { method: 'POST', body: JSON.stringify({ current_password: cur, new_password: nw }) }); setCur(''); setNw(''); setCf(''); toast('Password changed — other sessions signed out') } catch (e: any) { setErr(e.message) } }
+  return <div><Err e={err} /><div className="flex flex-wrap gap-2 items-end">
+    <label className="text-sm">Current password<input type="password" value={cur} onChange={e => setCur(e.target.value)} className="block mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
+    <label className="text-sm">New password (min 10)<input type="password" value={nw} onChange={e => setNw(e.target.value)} className="block mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
+    <label className="text-sm">Confirm<input type="password" value={cf} onChange={e => setCf(e.target.value)} className="block mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
+    <Btn onClick={save}>Change password</Btn></div></div>
+}
+
 export function SecurityView({ user, toast }: any) {
   const [prefs, setPrefs] = useState<any>(null); const [st, setSt] = useState<any>(null)
   const [mfa, setMfa] = useState<any>(null); const [setupData, setSetupData] = useState<any>(null); const [code, setCode] = useState(''); const [backups, setBackups] = useState<string[]>([]); const [disPw, setDisPw] = useState(''); const [disCode, setDisCode] = useState(''); const [mfaErr, setMfaErr] = useState('')
@@ -192,6 +202,7 @@ export function SecurityView({ user, toast }: any) {
       : <div className="text-sm space-y-2"><p>Strongly recommended before any non-local deployment. Works with any standard TOTP authenticator app. Your secret is encrypted at rest on the server and never shown again after setup.</p><Btn onClick={setup}>Start MFA setup</Btn></div>}
       {backups.length > 0 && <div className="mt-3 rounded-lg bg-amber-100 dark:bg-amber-950 p-3 text-sm"><b>Backup codes — shown once, store offline now:</b><div className="font-mono mt-1">{backups.join('  ·  ')}</div></div>}
     </Card>
+    <Card><H>Change password</H><PasswordForm toast={toast} /></Card>
     <Card><H>Notification security prefs</H>{prefs ? <label className="text-sm flex gap-2 items-center"><input type="checkbox" checked={!!prefs.email_enabled} onChange={async e => { setPrefs(await api('/api/notifications/preferences', { method: 'PUT', body: JSON.stringify({ email_enabled: e.target.checked }) })); toast('Saved') }} /> Email CRITICAL alerts (SMTP configured on server: {prefs.email_configured ? 'yes' : 'no'})</label> : <Loading />}</Card>
   </div>
 }

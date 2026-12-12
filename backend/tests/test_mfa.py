@@ -66,3 +66,14 @@ def test_mfa_full_flow(client, owner):
     r=client.post("/api/auth/mfa/disable", headers=H3, json={"password":"longpassword123","code":totp_code(secret)}); assert r.status_code==200, r.text
     client.post("/api/auth/logout", headers=H3)
     d=_login(client,email); assert d.get("mfa_required") is not True and "csrf_token" in d
+
+def test_change_password(client, owner):
+    # Runs last in this module: changing password invalidates other sessions by design.
+    email, _ = owner
+    d=_login(client,email); H={"X-CSRF-Token":d["csrf_token"]}
+    r=client.post("/api/auth/change-password", headers=H, json={"current_password":"wrong-password","new_password":"newlongpassword456"})
+    assert r.status_code==401
+    r=client.post("/api/auth/change-password", headers=H, json={"current_password":"longpassword123","new_password":"newlongpassword456"})
+    assert r.status_code==200, r.text
+    r=client.post("/api/auth/change-password", headers=H, json={"current_password":"newlongpassword456","new_password":"longpassword123"})
+    assert r.status_code==200, r.text
