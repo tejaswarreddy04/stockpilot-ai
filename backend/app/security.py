@@ -103,3 +103,23 @@ def parse_mfa_challenge(challenge: str) -> int | None:
         return int(uid)
     except Exception:
         return None
+
+# ---------- Password reset (15-minute, HMAC-signed; password reset never reveals the old password) ----------
+def make_password_reset_token(user_id: int, ttl: int = 900) -> str:
+    from .config import settings
+    payload = f"reset.{user_id}.{int(time.time()) + ttl}"
+    sig = hmac.new(settings.secret_key.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    return f"{payload}.{sig}"
+
+def parse_password_reset_token(token: str) -> int | None:
+    from .config import settings
+    try:
+        purpose, uid, exp, sig = (token or "").split(".")
+        if purpose != "reset": return None
+        payload = f"{purpose}.{uid}.{exp}"
+        expect = hmac.new(settings.secret_key.encode(), payload.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expect): return None
+        if int(exp) < time.time(): return None
+        return int(uid)
+    except Exception:
+        return None

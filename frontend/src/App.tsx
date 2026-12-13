@@ -91,11 +91,26 @@ export default function App() {
 }
 
 function Login({ onDone, status, dark, toggleDark, toast }: any) {
-  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [confirmPw, setConfirmPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>('login')
   const [challenge, setChallenge] = useState(''); const [mfaCode, setMfaCode] = useState('')
+  const [resetToken, setResetToken] = useState(''); const [resetSent, setResetSent] = useState(false)
   useEffect(() => { if (status && !status.users_exist) setMode('register') }, [status])
   const submit = async (e: any) => { e.preventDefault(); setBusy(true); setErr(''); try {
-    if (mode === 'register') { await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, password: pw }) }); toast('Owner created — now log in'); setMode('login') }
+    if (mode === 'forgot') {
+      const d = await api('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) })
+      setResetSent(true)
+      if (d.development_reset_token) setResetToken(d.development_reset_token)
+      toast(d.message)
+    }
+    else if (mode === 'reset') {
+      if (pw !== confirmPw) throw new Error('Passwords do not match')
+      const d = await api('/api/auth/reset-password', { method: 'POST', body: JSON.stringify({ token: resetToken, new_password: pw }) })
+      toast(d.message); setMode('login'); setPw(''); setConfirmPw(''); setResetToken(''); setResetSent(false)
+    }
+    else if (mode === 'register') {
+      if (pw !== confirmPw) throw new Error('Passwords do not match')
+      await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, password: pw }) }); toast(status?.users_exist ? 'Account created — now log in' : 'Owner created — now log in'); setMode('login'); setPw(''); setConfirmPw('')
+    }
     else { const d = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password: pw }) });
       if (d.mfa_required) { setChallenge(d.mfa_challenge); toast(d.message || 'Enter your MFA code') }
       else { setCsrf(d.csrf_token); onDone(d.user, d.csrf_token) } }
@@ -115,12 +130,32 @@ function Login({ onDone, status, dark, toggleDark, toast }: any) {
         <Btn onClick={submitMfa} disabled={busy}>{busy ? 'Verifying…' : 'Verify & log in'}</Btn>
         <button type="button" onClick={() => { setChallenge(''); setMfaCode('') }} className="ml-3 text-sm underline">Back</button>
       </> : <>
-      <label className="text-sm block mb-3">Email<input required type="email" value={email} onChange={e => setEmail(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
-      <label className="text-sm block mb-4">Password (min 10 chars)<input required type="password" value={pw} onChange={e => setPw(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
-      <Btn disabled={busy}>{busy ? 'Working…' : mode === 'register' ? 'Create owner account' : 'Log in'}</Btn>
+      {mode === 'forgot' ? <>
+        <p className="text-sm mb-3 text-slate-600 dark:text-slate-300">Enter your account email. We’ll send reset instructions; for local development, a reset token may appear below.</p>
+        <label className="text-sm block mb-4">Email<input required type="email" value={email} onChange={e => setEmail(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
+        {resetSent && <p className="text-sm mb-3 text-emerald-600">Reset requested. Check your email or the development reset token below.</p>}
+        {resetToken && <label className="text-sm block mb-3">Development reset token<input value={resetToken} onChange={e => setResetToken(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>}
+        {resetToken && <button type="button" onClick={() => setMode('reset')} className="mb-3 text-sm text-emerald-600 underline">Continue to set a new password</button>}
+        <div><Btn disabled={busy}>{busy ? 'Working…' : 'Send reset instructions'}</Btn><button type="button" onClick={() => { setMode('login'); setResetSent(false) }} className="ml-3 text-sm underline">Back to login</button></div>
+      </> : mode === 'reset' ? <>
+        <p className="text-sm mb-3">Choose a new password. The reset token expires in 15 minutes.</p>
+        <label className="text-sm block mb-3">Reset token<input required value={resetToken} onChange={e => setResetToken(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
+        <label className="text-sm block mb-3">New password (min 10 chars)<input required type="password" value={pw} onChange={e => setPw(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
+        <label className="text-sm block mb-4">Confirm new password<input required type="password" value={confirmPw} onChange={e => setConfirmPw(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
+        <Btn disabled={busy}>{busy ? 'Resetting…' : 'Reset password'}</Btn>
+        <button type="button" onClick={() => setMode('login')} className="ml-3 text-sm underline">Back to login</button>
+      </> : <>
+        <label className="text-sm block mb-3">Email<input required type="email" value={email} onChange={e => setEmail(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
+        <label className={`text-sm block ${mode === 'register' ? 'mb-3' : 'mb-4'}`}>Password (min 10 chars)<input required type="password" value={pw} onChange={e => setPw(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>
+        {mode === 'register' && <label className="text-sm block mb-4">Confirm password<input required type="password" value={confirmPw} onChange={e => setConfirmPw(e.target.value)} className="block w-full mt-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-transparent px-3 py-2" /></label>}
+        <div className="flex items-center gap-3">
+          <Btn disabled={busy}>{busy ? 'Working…' : mode === 'register' ? 'Create account' : 'Log in'}</Btn>
+          {mode === 'login' && <button type="button" onClick={() => { setMode('forgot'); setErr(''); setResetSent(false) }} className="text-sm text-emerald-600 underline">Forgot password?</button>}
+        </div>
       </>}
-      {status && !status.users_exist && <button type="button" onClick={() => setMode(mode === 'login' ? 'register' : 'login')} className="ml-3 text-sm underline">{mode === 'login' ? 'First run: create owner' : 'Back to login'}</button>}
-      <p className="text-xs text-slate-500 mt-4">Public registration is disabled after the owner exists. Alternatively: <code>cd backend &amp;&amp; python -m app.manage create-owner you@email.com</code></p>
+      </>}
+      {(mode === 'login' || mode === 'register') && status?.registration_open && <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setErr(''); setConfirmPw('') }} className="mt-4 text-sm underline">{mode === 'login' ? 'Create a new account' : 'Back to login'}</button>}
+      <p className="text-xs text-slate-500 mt-4">{status?.registration_open ? 'New account registration is currently enabled.' : 'Public registration is disabled. Use the owner CLI for additional accounts.'}</p>
     </form></div>
 }
 

@@ -77,3 +77,17 @@ def test_change_password(client, owner):
     assert r.status_code==200, r.text
     r=client.post("/api/auth/change-password", headers=H, json={"current_password":"newlongpassword456","new_password":"longpassword123"})
     assert r.status_code==200, r.text
+
+def test_password_reset_flow(client, owner):
+    email, _ = owner
+    r=client.post("/api/auth/forgot-password", json={"email":email})
+    assert r.status_code==200, r.text
+    token=r.json().get("development_reset_token")
+    if token:
+        r=client.post("/api/auth/reset-password", json={"token":token,"new_password":"resetpassword789"})
+        assert r.status_code==200, r.text
+        r=client.post("/api/auth/login", json={"email":email,"password":"resetpassword789"})
+        assert r.status_code==200, r.text
+        H={"X-CSRF-Token":r.json()["csrf_token"]}
+        r=client.post("/api/auth/change-password", headers=H, json={"current_password":"resetpassword789","new_password":"longpassword123"})
+        assert r.status_code==200, r.text

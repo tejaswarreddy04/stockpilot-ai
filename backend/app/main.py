@@ -16,7 +16,7 @@ from sqlalchemy import func, desc
 from .config import settings
 from .db import SessionLocal, User, SessionRow, UserSettings, GlobalSetting, Position, Transaction, Proposal, Notification, AuditLog, Watchlist, get_db, init_db, now
 from .security import hash_password, verify_password, needs_rehash, token_hash, new_token, new_csrf, secure_compare
-from .security import encrypt_secret, decrypt_secret, generate_totp_secret, verify_totp, otpauth_url, backup_code_hash, generate_backup_codes, verify_backup_code, make_mfa_challenge, parse_mfa_challenge
+from .security import encrypt_secret, decrypt_secret, generate_totp_secret, verify_totp, otpauth_url, backup_code_hash, generate_backup_codes, verify_backup_code, make_mfa_challenge, parse_mfa_challenge, make_password_reset_token, parse_password_reset_token
 from .providers import get_provider, UNIVERSE_MAP, provider_info, ProviderUnavailable
 from .engine import analyze, evaluate_strategies, compute_sizing, validate_capital, DEFAULT_CAPITAL, DEFAULT_STRATEGY_CONFIG, evaluate_exits, updated_trailing
 from .backtest import run_backtest
@@ -222,6 +222,18 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: str; password: str
 
+class ForgotPasswordIn(BaseModel):
+    email: str
+
+class ResetPasswordIn(BaseModel):
+    token: str
+    new_password: str
+    @field_validator("new_password")
+    @classmethod
+    def v_pw(cls,v):
+        if len(v)<10: raise ValueError("password must be at least 10 characters")
+        return v
+
 class CapitalIn(BaseModel):
     virtual_balance: Optional[float]=None; real_money_planning_budget: Optional[float]=None; available_cash: Optional[float]=None
     risk_per_trade_pct: Optional[float]=None; max_position_pct: Optional[float]=None; max_sector_pct: Optional[float]=None
@@ -304,6 +316,52 @@ def register(body: RegisterIn, request: Request, db: Session=Depends(get_db)):
     get_user_settings(db,u.id)
     audit(db,u.id,"REGISTER",body.email); db.commit()
     return {"id":u.id,"email":u.email,"message":"Owner account created. Log in next."}
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(body: ForgotPasswordIn, db: Session=Depends(get_db)):
+    email=body.email.lower().strip()
+    user=db.query(User).filter(User.email==email).first()
+    response={"ok":True,"message":"If that account exists, password reset instructions have been sent."}
+    if not user:
+        return response
+
+    token=make_password_reset_token(user.id)
+    if settings.smtp_host:
+        try:
+            msg=EmailMessage()
+            msg["Subject"]="StockPilot AI password reset"
+            msg["From"]=settings.smtp_from or settings.smtp_user
+            msg["To"]=user.email
+            msg.set_content(f"Use this password reset token in StockPilot AI:\n\n{token}\n\nThis token expires in 15 minutes.")
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
+                smtp.starttls()
+                if settings.smtp_user:
+                    smtp.login(settings.smtp_user, settings.smtp_password)
+                smtp.send_message(msg)
+            audit(db,user.id,"PASSWORD_RESET_REQUESTED","email sent"); db.commit()
+        except Exception as e:
+            audit(db,user.id,"PASSWORD_RESET_REQUEST_FAILED",str(e)[:200]); db.commit()
+            if settings.is_production:
+                return response
+    else:
+        audit(db,user.id,"PASSWORD_RESET_REQUESTED","smtp not configured"); db.commit()
+
+    if not settings.is_production and not settings.smtp_host:
+        response["development_reset_token"]=token
+    return response
+
+@app.post("/api/auth/reset-password")
+def reset_password(body: ResetPasswordIn, db: Session=Depends(get_db)):
+    user_id=parse_password_reset_token(body.token)
+    if user_id is None:
+        raise HTTPException(400,"Reset token is invalid or has expired")
+    user=db.query(User).filter(User.id==user_id).first()
+    if not user:
+        raise HTTPException(400,"Reset token is invalid")
+    user.password_hash=hash_password(body.new_password)
+    db.query(SessionRow).filter(SessionRow.user_id==user.id).delete()
+    audit(db,user.id,"PASSWORD_RESET","all sessions invalidated"); db.commit()
+    return {"ok":True,"message":"Password reset successfully. Please log in with your new password."}
 
 @app.post("/api/auth/login")
 def login(body: LoginIn, request: Request, response: JSONResponse, db: Session=Depends(get_db)):
