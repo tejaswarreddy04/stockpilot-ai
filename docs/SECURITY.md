@@ -5,7 +5,7 @@ Implemented and verified by tests/code inspection:
 - **Sessions:** opaque random token, SHA-256 hash stored server-side (`sessions`), 7-day expiry, HttpOnly + SameSite=Lax cookie (`Secure` when `COOKIE_SECURE=true` in production), logout revokes server-side.
 - **CSRF:** per-session token required (`X-CSRF-Token`) on every mutating authenticated endpoint; also set as a readable cookie for the SPA.
 - **Authorisation:** server-side session required on all data endpoints; per-user scoping on portfolios/proposals/notifications/settings.
-- **Registration:** disabled by default (`ALLOW_REGISTRATION=false`); first-ever owner may bootstrap via the login screen (no users exist) or `python -m app.manage create-owner`. After an owner exists, public registration returns 403.
+- **Registration:** public and enabled for any visitor. Accounts receive isolated paper-trading data and settings.
 - **Rate limiting:** 5 failed logins/min/IP (in-memory; single-worker deployment assumption documented).
 - **Validation:** Pydantic schemas + capital range validation; SQLAlchemy parameterised queries only (no string SQL).
 - **Headers:** CSP `default-src 'self'`, nosniff, DENY framing, no-referrer, Permissions-Policy; HSTS in production.

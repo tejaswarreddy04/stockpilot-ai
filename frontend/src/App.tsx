@@ -94,7 +94,6 @@ function Login({ onDone, status, dark, toggleDark, toast }: any) {
   const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [confirmPw, setConfirmPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>('login')
   const [challenge, setChallenge] = useState(''); const [mfaCode, setMfaCode] = useState('')
   const [resetToken, setResetToken] = useState(''); const [resetSent, setResetSent] = useState(false)
-  useEffect(() => { if (status && !status.users_exist) setMode('register') }, [status])
   const submit = async (e: any) => { e.preventDefault(); setBusy(true); setErr(''); try {
     if (mode === 'forgot') {
       const d = await api('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) })
@@ -109,7 +108,7 @@ function Login({ onDone, status, dark, toggleDark, toast }: any) {
     }
     else if (mode === 'register') {
       if (pw !== confirmPw) throw new Error('Passwords do not match')
-      await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, password: pw }) }); toast(status?.users_exist ? 'Account created — now log in' : 'Owner created — now log in'); setMode('login'); setPw(''); setConfirmPw('')
+      await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, password: pw }) }); toast('Account created — now log in'); setMode('login'); setPw(''); setConfirmPw('')
     }
     else { const d = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password: pw }) });
       if (d.mfa_required) { setChallenge(d.mfa_challenge); toast(d.message || 'Enter your MFA code') }
@@ -155,7 +154,7 @@ function Login({ onDone, status, dark, toggleDark, toast }: any) {
       </>}
       </>}
       {(mode === 'login' || mode === 'register') && <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setErr(''); setConfirmPw('') }} className="mt-4 text-sm underline">{mode === 'login' ? 'Create a new account' : 'Back to login'}</button>}
-      <p className="text-xs text-slate-500 mt-4">{status?.registration_open ? 'New account registration is currently enabled.' : 'Public registration is disabled. Use the owner CLI for additional accounts.'}</p>
+      <p className="text-xs text-slate-500 mt-4">Anyone can create an account and use their own paper-trading workspace.</p>
     </form></div>
 }
 

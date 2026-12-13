@@ -303,19 +303,16 @@ def health():
 @app.get("/api/auth/status")
 def auth_status(db: Session=Depends(get_db)):
     users=db.query(User).count()
-    return {"users_exist":users>0,"registration_open": bool(settings.allow_registration or users==0),"allow_registration_env":settings.allow_registration}
+    return {"users_exist":users>0,"registration_open":True,"allow_registration_env":True}
 
 # ---------- auth ----------
 @app.post("/api/auth/register")
 def register(body: RegisterIn, request: Request, db: Session=Depends(get_db)):
-    users=db.query(User).count()
-    if users>0 and not settings.allow_registration:
-        raise HTTPException(403,"Public registration is disabled. Owner account already exists; use CLI create-owner for additional accounts or set ALLOW_REGISTRATION=true intentionally.")
     if db.query(User).filter(User.email==body.email).first(): raise HTTPException(409,"Email already registered")
     u=User(email=body.email, password_hash=hash_password(body.password)); db.add(u); db.flush()
     get_user_settings(db,u.id)
     audit(db,u.id,"REGISTER",body.email); db.commit()
-    return {"id":u.id,"email":u.email,"message":"Owner account created. Log in next."}
+    return {"id":u.id,"email":u.email,"message":"Account created. Log in next."}
 
 @app.post("/api/auth/forgot-password")
 def forgot_password(body: ForgotPasswordIn, db: Session=Depends(get_db)):

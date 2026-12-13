@@ -40,6 +40,16 @@ def test_health(client):
     r=client.get("/api/health"); assert r.status_code==200 and r.json()["status"]=="ok"
     assert r.json()["provider"]["is_demo"] is True  # labelled demo, never fake-live
 
+def test_public_registration(client):
+    status=client.get("/api/auth/status")
+    assert status.status_code==200
+    assert status.json()["registration_open"] is True
+    email=f"public{uuid.uuid4().hex[:8]}@example.com"
+    r=client.post("/api/auth/register", json={"email":email,"password":"publicpassword123"})
+    assert r.status_code==200, r.text
+    r=client.post("/api/auth/login", json={"email":email,"password":"publicpassword123"})
+    assert r.status_code==200, r.text
+
 def test_auth_dashboard_capital(client, auth):
     r=client.get("/api/dashboard", headers=auth); assert r.status_code==200
     assert r.json()["capital"]["virtual_balance"]==10000

@@ -8,7 +8,7 @@ class Settings:
         if self.database_url.startswith("postgres://"):
             self.database_url = "postgresql://" + self.database_url[len("postgres://"):]
         self.secret_key = os.getenv("SECRET_KEY", "dev-only-change-me-in-production-please-set-SECRET_KEY")
-        self.allow_registration = os.getenv("ALLOW_REGISTRATION", "false").lower() == "true"
+        self.allow_registration = os.getenv("ALLOW_REGISTRATION", "true").lower() == "true"
         self.resource_mode = os.getenv("RESOURCE_MODE", "low").lower()
         if self.resource_mode not in ("low", "balanced", "performance"):
             self.resource_mode = "low"
