@@ -154,7 +154,7 @@ function Login({ onDone, status, dark, toggleDark, toast }: any) {
         </div>
       </>}
       </>}
-      {(mode === 'login' || mode === 'register') && status?.registration_open && <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setErr(''); setConfirmPw('') }} className="mt-4 text-sm underline">{mode === 'login' ? 'Create a new account' : 'Back to login'}</button>}
+      {(mode === 'login' || mode === 'register') && <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setErr(''); setConfirmPw('') }} className="mt-4 text-sm underline">{mode === 'login' ? 'Create a new account' : 'Back to login'}</button>}
       <p className="text-xs text-slate-500 mt-4">{status?.registration_open ? 'New account registration is currently enabled.' : 'Public registration is disabled. Use the owner CLI for additional accounts.'}</p>
     </form></div>
 }
